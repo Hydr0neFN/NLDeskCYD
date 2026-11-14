@@ -1,16 +1,21 @@
+**English** · [繁體中文](README.zh-TW.md)
+
 # NLDeskCYD
 
-[繁體中文](README.zh-TW.md)
+A desk dashboard for a one-room studio, on an ESP32-2432S028 "Cheap Yellow
+Display" (320x240 resistive touch). The sibling project is PCDeskCYD.
 
-Desk dashboard for a one-room studio, on an ESP32-2432S028 "Cheap Yellow
-Display" (320x240 resistive touch). Sibling of
-[PCDeskCYD](https://github.com/Hydr0neFN/PCDeskCYD): same board bring-up
-(touch on its own VSPI bus), but this USB-C board is driven as an **ST7789**
-(inversion off, BGR order): `ILI9341_2_DRIVER` fills the panel but writes the
-wrong gamma tables, which turns every dark colour blue,
-different UI and transport.
+## At a glance
 
-## Data path
+| | |
+|---|---|
+| Problem | One-room studio: room climate, lighting, power, the basil plant and outdoor weather live in Home Assistant, away from the desk. |
+| What I built | A CYD desk screen that shows those entities as pages and sends two commands back to Home Assistant. |
+| Result | Sky measured at about 8 ms per frame at 30 fps, under 1 ms of it SPI (2026-09-27); full home-screen redraw ~130 ms at 80 MHz SPI. Re-measured in code: 15 ms per frame. |
+| Stack | ESP32-2432S028, Arduino framework (platformio.ini), LVGL 9.5, TFT_eSPI, PubSubClient over MQTT, ArduinoOTA |
+| Status | Not stated in the repo. |
+
+## How it works
 
 ```
 [Home Assistant on nl-pi]
@@ -20,15 +25,30 @@ different UI and transport.
                                     ──> cyd/nl/forecast    (retained, 10 min)
   automation cyd_nl_command        <── cyd/nl/cmd/lightbar
   automation cyd_nl_basil_command  <── cyd/nl/cmd/basil
-                     ▲ MQTT (mosquitto 10.0.0.20:1883, user "cyd")
+                     ▲ MQTT (mosquitto <broker>:1883, user "cyd")
 [CYD] core 0: WiFi + PubSubClient + ArduinoOTA + SNTP  (src/net.cpp)
       core 1: LVGL 9.5 UI                              (src/ui*.cpp)
 ```
 
-No Home Assistant token lives on the device; only the entities listed under
+The CYD talks to nl-pi over MQTT (mosquitto, port 1883, user "cyd"). This
+copy leaves out the LAN address; the old README had it. No Home Assistant token lives on the device; only the entities listed under
 `mqtt_statestream` in HA's `configuration.yaml` leave HA. Chart history comes
 from `/opt/cyd-hist/cyd_hist.py` on nl-pi, which reads the recorder's
 statistics tables read-only.
+
+## The engineering story
+
+Symptom: this USB-C board is an **ST7789** (inversion off, BGR order). The
+sibling project [PCDeskCYD](https://github.com/Hydr0neFN/PCDeskCYD) uses
+`ILI9341_2_DRIVER`, which fills the panel but writes the wrong gamma tables,
+and that turns every dark colour blue. The panel SPI clock was 40 MHz until
+2026-09-27 00:50.
+
+Fix: the ST7789 driver, then the measured panel timings and a change of
+pacing. See [docs/sky.md](docs/sky.md).
+
+What stayed the same: the board bring-up, with touch on its own VSPI bus.
+The UI and the transport differ.
 
 ## Pages
 
@@ -42,48 +62,20 @@ statistics tables read-only.
 | Colour check | long-press the clock | palette swatches + display inversion toggle (persisted) |
 | Forecast | long-press the outdoor weather | next 12 hours: hour, condition, temperature, rain (HA `weather.get_forecasts` → retained `cyd/nl/forecast`) |
 
-## Sky background
+## Sky and backlight
+
+Details: [docs/sky.md](docs/sky.md).
 
 The home screen sits on an animated sky built from the same condition groups
 and gradient table as the user's projector wake page: day / dusk / night
 gradients, drifting clouds, rain, snow, fog bands and a faint lightning flash.
-The sun and moon follow their real path, computed on the device with a
-low-precision ephemeris for the home location (`HOME_LAT` / `HOME_LON` in
-`include/config.h`, rounded to city level): azimuth maps east to west onto left to
-right, altitude onto height with the horizon at the bottom edge, so a rising
-body appears as a large half circle at the bottom-left and sets at the
-bottom-right. They are drawn only for a clear or partly cloudy sky. The
-animation runs at 30 fps in use, 4 fps in the dim glance mode and stops at
-night.
+The sun and moon follow their real path, computed on the device.
 
-Measured on the panel (`cyd/nl/panel/perf`, 2026-09-27): about 8 ms per frame
-at 30 fps, of which under 1 ms is SPI, so the bus is not the limit and DMA or
-an 80 MHz SPI clock would buy almost nothing. Spreading LVGL's software
-renderer over both cores (`LV_OS_FREERTOS`, 2 draw units) made it slower on
-these small dirty areas and cost 19 KB of heap, so it is off. What mattered
-was pacing: the sky advances from an `lv_timer` just before each refresh,
-motion is per second rather than per frame, and `LV_DEF_REFR_PERIOD` is 16 ms.
-For A/B tests, publish `secs:fps` to `cyd/nl/panel/bench` to run the sky at
-that rate (even at night, backlight untouched); `secs:fps:full` also redraws
-the whole screen every frame. A full redraw of the home screen costs ~130 ms
-at 80 MHz SPI (~19 ms of it SPI; 34 ms at 40 MHz).
+By day the backlight follows the front light sensor (LDR). Idle by day (30 s
+untouched) the home screen swaps to an idle layer at half that level. Dark
+00:30-07:30.
 
-The sky layers: rain streaks are as long as the distance they fall in ~60 ms
-and faster (nearer) drops are brighter; three cloud layers drift at different
-speeds and sizes for parallax; the moon shows its real phase, from the
-sun-moon elongation, as a sky-coloured disc clipped to the moon.
-
-Backlight: by day it follows the front light sensor (LDR), from full in
-daylight down to a quarter in a dim room; the case's hole over the LDR is what
-brings it into range. Idle by day (30 s untouched) the home screen swaps its
-header and cards for an idle layer at half that level: a big clock,
-the date, indoor temperature / humidity / CO2 and the outdoor weather, plus an
-alert pill only while something needs attention; the sky keeps drifting at
-12 fps behind a 50 % scrim. Dark 00:30-07:30; a touch then lights it at the room's level (dim with the
-lights off). A touch on a dim screen only
-wakes it.
-
-## Build
+## Build / run
 
 ```
 cp include/secrets.h.example include/secrets.h   # fill in
@@ -99,3 +91,24 @@ Arduino-ESP32 core 2.0.x (platform espressif32 7.x): LEDC uses the channel API.
 CJK labels use Noto Sans TC subsets (regular and bold) generated from the
 characters actually in `src/*.cpp`. After changing any CJK text:
 `python tools/gen_fonts.py` (needs node and fontTools).
+
+## Repo layout
+
+| Path | Contents |
+|---|---|
+| `src/` | Firmware: `main.cpp`, `net.cpp` (MQTT, OTA, SNTP), `ui*.cpp` (pages, sky), Noto TC font subsets |
+| `include/` | `config.h` (broker and topics), `lv_conf.h` |
+| `tools/` | `gen_fonts.py` |
+| `platformio.ini` | Environments `cyd`, `cyd_ota`, and A/B build variants |
+| `LICENSE` | MIT |
+
+## Limits and open items
+
+Details: [docs/limits.md](docs/limits.md). The panel runs at 80 MHz SPI, above
+the ST7789 write spec: if it ever shows snow or rolling lines, go back to
+40000000 (`env:cyd_spi40_ota`), the clock used for EMI A/B tests. Build variants `cyd_ili_ota`
+and `cyd_spi40_ota` are listed in [docs/limits.md](docs/limits.md).
+
+## License
+
+MIT License. See [LICENSE](LICENSE).
