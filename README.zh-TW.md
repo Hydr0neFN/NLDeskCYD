@@ -13,7 +13,7 @@
 | 做了什麼 | 一台 CYD 桌面螢幕，把這些實體分成幾頁顯示，並送兩個指令回 Home Assistant。 |
 | 結果 | 天空實測 30 fps 下每幀約 8 ms，其中 SPI 不到 1 ms（2026-09-27）；首頁整屏重繪在 80 MHz SPI 下約 130 ms。程式碼裡另記每幀 15 ms。 |
 | 技術 | ESP32-2432S028、Arduino framework（platformio.ini）、LVGL 9.5、TFT_eSPI、MQTT 上的 PubSubClient、ArduinoOTA |
-| 狀態 | 程式庫裡沒寫。 |
+| 狀態 | 儲存庫裡沒寫。 |
 
 ## 運作方式
 
@@ -90,7 +90,7 @@ CJK 標籤用 Noto Sans TC 子集（一般與粗體），字元取自 `src/*.cpp
 的字。改過任何 CJK 文字後跑 `python tools/gen_fonts.py`（需要 node 與
 fontTools）。
 
-## 程式庫結構
+## 儲存庫結構
 
 | 路徑 | 內容 |
 |---|---|
