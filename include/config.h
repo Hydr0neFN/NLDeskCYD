@@ -1,7 +1,12 @@
 #pragma once
 
-// nl-pi: mosquitto on 1883, Home Assistant publishes to it via mqtt_statestream.
-#define MQTT_HOST "10.0.0.20"
+// Broker address and home location are per site: they live in secrets.h (gitignored).
+#include "secrets.h"
+#if !defined(MQTT_HOST) || !defined(HOME_LAT) || !defined(HOME_LON)
+#error "Add MQTT_HOST, HOME_LAT and HOME_LON to include/secrets.h (see secrets.h.example)"
+#endif
+
+// Mosquitto; Home Assistant publishes to it via mqtt_statestream.
 #define MQTT_PORT 1883
 #define MQTT_CLIENT_ID "nldeskcyd"
 #define OTA_HOSTNAME "nldeskcyd"
@@ -14,11 +19,6 @@
 #define TOPIC_CMD_BASIL "cyd/nl/cmd/basil"
 // Our own availability (LWT) and diagnostics.
 #define TOPIC_PANEL "cyd/nl/panel/"
-
-// Home location, rounded to ~10 km (city level): only used to place the sun and moon on
-// the sky background.
-#define HOME_LAT 53.2
-#define HOME_LON 6.6
 
 #define TZ_INFO "CET-1CEST,M3.5.0,M10.5.0/3"
 #define NTP_SERVER_1 "pool.ntp.org"

@@ -48,7 +48,7 @@ Measured on the panel on 2026-09-27, the sky took about 8 ms per frame at 30 fps
 ## Build and flash
 
 ```bash
-cp include/secrets.h.example include/secrets.h   # WiFi, MQTT, OTA password
+cp include/secrets.h.example include/secrets.h   # WiFi, MQTT, location, OTA password
 cp secrets.ini.example secrets.ini               # the same OTA password
 pio run -e cyd -t upload                         # first flash, over USB
 pio run -e cyd_ota -t upload                     # every flash after that

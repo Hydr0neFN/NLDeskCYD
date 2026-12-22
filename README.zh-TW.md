@@ -48,7 +48,7 @@ flowchart TD
 ## 編譯與燒錄
 
 ```bash
-cp include/secrets.h.example include/secrets.h   # WiFi, MQTT, OTA password
+cp include/secrets.h.example include/secrets.h   # WiFi, MQTT, location, OTA password
 cp secrets.ini.example secrets.ini               # the same OTA password
 pio run -e cyd -t upload                         # first flash, over USB
 pio run -e cyd_ota -t upload                     # every flash after that
