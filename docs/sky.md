@@ -31,7 +31,7 @@ motion is per second rather than per frame, and `LV_DEF_REFR_PERIOD` is 16 ms.
 For A/B tests, publish `secs:fps` to `cyd/nl/panel/bench` to run the sky at
 that rate (even at night, backlight untouched); `secs:fps:full` also redraws
 the whole screen every frame. The 8 ms figure predates the rain depth, cloud layers and moon phase
-(a comment in `include/secrets.h` still says ~15 ms). A full redraw of the home screen costs ~130 ms
+(a comment in `include/config.h` still says ~15 ms). A full redraw of the home screen costs ~130 ms
 at 80 MHz SPI (~19 ms of it SPI; 34 ms at 40 MHz).
 
 The sky layers: rain streaks are as long as the distance they fall in ~60 ms
