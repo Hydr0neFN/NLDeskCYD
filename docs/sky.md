@@ -7,7 +7,7 @@ Back to the main page: [README.md](../README.md).
 ## Sky background
 
 The home screen sits on an animated sky built from the same condition groups
-and gradient table as the user's projector wake page: day / dusk / night
+and gradient table as my projector wake page: day / dusk / night
 gradients, drifting clouds, rain, snow, fog bands and a faint lightning flash.
 The sun and moon follow their real path, computed on the device with a
 low-precision ephemeris for the home location (`HOME_LAT` / `HOME_LON` in
@@ -21,22 +21,23 @@ night.
 ## Display and speed
 
 Measured on the panel (`cyd/nl/panel/perf`, 2026-09-27): about 8 ms per frame
-at 30 fps, of which under 1 ms is SPI, so the bus is not the limit and DMA or
-an 80 MHz SPI clock would buy almost nothing. Spreading LVGL's software
+at 30 fps, of which under 1 ms is SPI, so the bus was not the limit and DMA or
+an 80 MHz SPI clock would have bought almost nothing per frame. The 80 MHz clock went
+in later, for full-screen pushes. Spreading LVGL's software
 renderer over both cores (`LV_OS_FREERTOS`, 2 draw units) made it slower on
 these small dirty areas and cost 19 KB of heap, so it is off. What mattered
 was pacing: the sky advances from an `lv_timer` just before each refresh,
 motion is per second rather than per frame, and `LV_DEF_REFR_PERIOD` is 16 ms.
 For A/B tests, publish `secs:fps` to `cyd/nl/panel/bench` to run the sky at
 that rate (even at night, backlight untouched); `secs:fps:full` also redraws
-the whole screen every frame. Note: `include/config.h` quotes ~15 ms per frame
-for the active sky, so this figure differs between runs. A full redraw of the home screen costs ~130 ms
+the whole screen every frame. The 8 ms figure predates the rain depth, cloud layers and moon phase
+(a comment in `include/config.h` still says ~15 ms). A full redraw of the home screen costs ~130 ms
 at 80 MHz SPI (~19 ms of it SPI; 34 ms at 40 MHz).
 
 The sky layers: rain streaks are as long as the distance they fall in ~60 ms
 and faster (nearer) drops are brighter; three cloud layers drift at different
 speeds and sizes for parallax; the moon shows its real phase, from the
-sun-moon elongation, as a sky-coloured disc clipped to the moon.
+sun-moon elongation, as a sky-coloured disc laid over the moon. It is not clipped to the moon: the first version was, and the temporary layer that needed did not fit in the heap, which froze the UI.
 
 ## Backlight and idle
 
@@ -55,8 +56,7 @@ wakes it.
 This USB-C board ("TPM408-2.8") is driven as an **ST7789** (inversion off, BGR
 order). `ILI9341_2_DRIVER` fills the panel but writes ILI9341-format gamma
 tables into the ST7789's E0/E1, which lifts blue/green on every dark colour
-(invisible on a light theme, obvious on a dark one), which turns every dark
-colour blue. Measured 2026-09-27 with the colour-check page: ST7789 +
+(invisible on a light theme, obvious on a dark one). Measured 2026-09-27 with the colour-check page: ST7789 +
 inversion OFF + BGR order gives correct colours; geometry and touch mapping
 unchanged. See `platformio.ini` (`[driver_st]`, `[driver_ili]`).
 

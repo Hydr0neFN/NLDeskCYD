@@ -1,0 +1,44 @@
+{
+  "backlight": {
+    "source": "include/config.h (BL_*, LDR_*) and src/main.cpp ldr_sample(); ranges from the config.h comment on a 3-day log in the printed case, 2026-09-27..30",
+    "points": [
+      [
+        10,
+        255
+      ],
+      [
+        100,
+        255
+      ],
+      [
+        3500,
+        64
+      ],
+      [
+        4000,
+        32
+      ],
+      [
+        4095,
+        32
+      ]
+    ],
+    "bands": [
+      [
+        "daylight",
+        10,
+        150
+      ],
+      [
+        "lamp or overcast",
+        200,
+        900
+      ],
+      [
+        "dusk, curtains",
+        1000,
+        3800
+      ]
+    ]
+  }
+}

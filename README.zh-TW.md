@@ -2,111 +2,62 @@
 
 # NLDeskCYD
 
-套房用的桌面儀表板，跑在 ESP32-2432S028「Cheap Yellow Display」（320x240
-電阻式觸控）。姊妹專案是 PCDeskCYD。
+放在我套房書桌上的 320×240「Cheap Yellow Display」（ESP32-2432S028）。室內環境、掛燈、用電、羅勒盆栽和天氣都在上面，背景是動態天空，太陽和月亮畫在它們實際的方位。資料由 Home Assistant 經 MQTT 送來，它再回傳兩種指令。
 
-## 一覽
-
-| | |
-|---|---|
-| 問題 | 套房裡看得到的地方太少，室內環境、燈光、用電、羅勒和室外天氣都待在 Home Assistant 裡。 |
-| 做了什麼 | 一台 CYD 桌面螢幕，把這些實體分成幾頁顯示，並送兩個指令回 Home Assistant。 |
-| 結果 | 天空實測 30 fps 下每幀約 8 ms，其中 SPI 不到 1 ms（2026-09-27）；首頁整屏重繪在 80 MHz SPI 下約 130 ms。程式碼裡另記每幀 15 ms。 |
-| 技術 | ESP32-2432S028、Arduino framework（platformio.ini）、LVGL 9.5、TFT_eSPI、MQTT 上的 PubSubClient、ArduinoOTA |
-| 狀態 | 儲存庫裡沒寫。 |
-
-## 運作方式
-
-```
-[Home Assistant on nl-pi]
-  mqtt_statestream ──> cyd/nl/<domain>/<object_id>/state   (retained)
-  cyd-hist.timer   ──> cyd/nl/hist/<key>                   (retained, 5 min)
-  automation cyd_nl_weather_publish ──> cyd/nl/weather     (retained, 10 min)
-                                    ──> cyd/nl/forecast    (retained, 10 min)
-  automation cyd_nl_command        <── cyd/nl/cmd/lightbar
-  automation cyd_nl_basil_command  <── cyd/nl/cmd/basil
-                     ▲ MQTT (mosquitto <broker>:1883, user "cyd")
-[CYD] core 0: WiFi + PubSubClient + ArduinoOTA + SNTP  (src/net.cpp)
-      core 1: LVGL 9.5 UI                              (src/ui*.cpp)
-```
-
-CYD 透過 MQTT 連 nl-pi（mosquitto，port 1883，使用者 "cyd"）。這份副本把
-區網位址拿掉了，舊版 README 裡有。
-
-裝置上不放 Home Assistant token；只有 HA `configuration.yaml` 中
-`mqtt_statestream` 列出的實體會送出 HA。圖表歷史資料來自 nl-pi 上的
-`/opt/cyd-hist/cyd_hist.py`，以唯讀方式讀 recorder 的統計資料表。
-
-## 開發經過
-
-症狀：這塊 USB-C 板子是 **ST7789**（關閉反相、BGR）。姊妹專案
-[PCDeskCYD](https://github.com/Hydr0neFN/PCDeskCYD) 用的
-`ILI9341_2_DRIVER` 可以把面板填滿，但寫入的 gamma 表不對，所有深色都會偏藍。
-面板的 SPI 在 2026-09-27 00:50 以前停在 40 MHz。
-
-修法：改用 ST7789 驅動，接著量面板速度，再依量到的數字改動畫節拍。細節在
-[docs/sky.zh-TW.md](docs/sky.zh-TW.md)。
-
-沒變的地方：同樣的 board bring-up，觸控走自己的 VSPI 匯流排。UI 和傳輸方式
-則不同。
-
-## 頁面
-
-| 頁面   | 開啟方式             | 內容 |
-|--------|----------------------|------|
-| 首頁   | —                    | 動態天氣天空、時間／日期、室外天氣或警示膠囊、4 張卡片 |
-| 室內   | 室內卡片             | 24 小時溫度／濕度／CO2 圖表（分頁切換）、氣壓 |
-| 掛燈   | 掛燈卡片             | 開／關、15 階亮度與色溫、預設 |
-| 用電   | 用電卡片             | 24 小時全屋 vs PC 瓦數、7 天 kWh 長條圖 |
-| 羅勒   | 羅勒卡片             | 48 小時土壤／水箱圖表、植物燈、按兩次確認的澆水／清除異常 |
-| 螢幕校色 | 長按時鐘           | 調色盤色票＋螢幕反相切換（設定會儲存） |
-| 逐時預報 | 長按室外天氣       | 未來 12 小時：時間、天氣、溫度、雨量（HA `weather.get_forecasts` → retained `cyd/nl/forecast`） |
+| 頁面 | 怎麼開 | 內容 |
+|---|---|---|
+| 首頁 | | 動態天氣天空、時間日期、室外天氣或警示、4 張卡片 |
+| 室內 | 點室內卡片 | 24 小時溫度、濕度或 CO2 曲線；氣壓 |
+| 掛燈 | 點掛燈卡片 | 開關、亮度與色溫各 15 階、4 組預設 |
+| 用電 | 點用電卡片 | 24 小時全屋與 PC 瓦數對照、7 天度數與電費；點某一天看明細 |
+| 羅勒 | 點羅勒卡片 | 48 小時土壤與水箱曲線、植物燈、按兩下才生效的澆水與清除故障 |
+| 逐時預報 | 長按室外天氣 | 未來 12 小時的天氣、溫度、雨量 |
+| 校色 | 長按時鐘 | 色票，以及會記住設定的螢幕反相開關 |
 
 ## 天空與背光
 
-詳細內容：[docs/sky.zh-TW.md](docs/sky.zh-TW.md)。
+白天、黃昏、夜晚各有漸層，再加上分層飄動的雲、雨、雪、霧和很淡的閃電。太陽和月亮的位置由板子上的簡易星曆算出，月亮會顯示當天的月相。漸層表和我投影機的喚醒頁用同一套。
 
-首頁背景是動態天空，天氣條件分組和漸層表跟使用者投影機的喚醒頁同一套：白天／
-黃昏／夜晚漸層、飄動的雲、雨、雪、霧帶，加上很淡的閃電。太陽和月亮沿真實軌跡
-走，在裝置端計算。
+30 秒沒碰，首頁就換成大時鐘，天空照樣在後面飄。背光跟著正面的光敏電阻調整；00:30 到 07:30 整個關掉，碰了才亮，而且第一下只負責喚醒。
 
-白天背光跟著前方光敏電阻（LDR）調整。白天閒置（30 秒沒碰）時，首頁換成亮度
-只剩一半的閒置畫面。00:30-07:30 關燈。
+<img src="docs/img/backlight.png" width="640" alt="背光 PWM 對光感測讀值的曲線：讀值 100 以下為 255，3500 時降到 64，4000 以上為 32；閒置畫面取一半">
 
-## 建置與執行
+## 資料從哪裡來
 
+```mermaid
+flowchart TD
+    HA["Home Assistant"] -->|"實體狀態；天氣每 10 分鐘"| B[("mosquitto")]
+    H["cyd_hist.py<br>不在這個 repo"] -->|"圖表歷史，每 5 分鐘"| B
+    B -->|"retained 主題"| C["CYD"]
+    C -->|"2 個指令：掛燈、羅勒"| B
+    B --> HA
 ```
-cp include/secrets.h.example include/secrets.h   # fill in
-cp secrets.ini.example secrets.ini               # same OTA password
-pio run -e cyd -t upload --upload-port COMx      # first flash (hold BOOT if auto-reset fails)
+
+面板跑 LVGL 9.5，連 mosquitto 的 1883 埠。板子上沒有放 Home Assistant token，它只看得到 `mqtt_statestream` 和幾個自動化發布的東西。**Home Assistant 那一端不在這個 repo 裡**：statestream 清單、天氣和指令的自動化、發布圖表歷史的腳本都沒有。少了這些，各頁面只會是空的，所以這份韌體要改過才能用，燒進去不會直接動。
+
+## 兩個值得記下來的 bug
+
+**深色全部偏藍。** 這塊板子看起來就是常見的 ILI9341 模組，我的 [PCDeskCYD](https://github.com/Hydr0neFN/PCDeskCYD) 用的 `ILI9341_2_DRIVER` 也確實能填滿整片面板。可是上面的晶片是 ST7789。用錯驅動，gamma 表就照另一顆晶片的格式寫進去，藍和綠被拉高：接近黑色的地方變深藍，琥珀色變成淡薄荷綠。淺色主題看不出來。改用 ST7789 驅動、關閉反相、BGR 順序就正常了。
+
+**畫面當掉卻看起來很正常。** 180 px 的月亮開了 `clip_corner`，LVGL 得用一塊 64 到 130 KB 的暫存圖層來畫，可是可用 heap 只有約 85 KB。配置失敗後掉進 assert 的無窮迴圈。畫面停在原地，網路那個 task 照常回報，OTA 更新卡在一半，只能手動重開。現在月亮陰影不做裁切，另外加了 loop watchdog，UI 卡住 5 秒就重開機。
+
+## 速度
+
+2026-09-27 在面板上量到：30 fps 時天空每幀約 8 ms，其中 SPI 佔不到 1 ms。雨的遠近、雲層和月相是量完之後才加的。能跑到 30 fps，靠的是把動畫排在每次刷新之前；讓兩顆核心分擔繪圖反而更慢。數字和量法在 [docs/sky.zh-TW.md](docs/sky.zh-TW.md)。
+
+## 編譯與燒錄
+
+```bash
+cp include/secrets.h.example include/secrets.h   # WiFi, MQTT, OTA password
+cp secrets.ini.example secrets.ini               # the same OTA password
+pio run -e cyd -t upload                         # first flash, over USB
 pio run -e cyd_ota -t upload                     # every flash after that
 ```
 
-Arduino-ESP32 core 2.0.x（platform espressif32 7.x）：LEDC 用 channel API。
+broker 位址、MQTT 主題、住家座標、夜間時段和電價都是 `include/config.h` 裡的常數。程式用的是 Arduino-ESP32 core 2.x 的 LEDC channel 寫法（`ledcSetup`、`ledcAttachPin`），core 3 已經拿掉了。`platformio.ini` 沒鎖平台版本，裝到較新的版本時請改成 `platform = espressif32@^7.0`。
 
-## 字型
+中文標籤用的是 Noto Sans TC 子集，字元從 `src/*.cpp` 收集。改了標籤要跑 `python tools/gen_fonts.py`，需要 Node 和 fontTools，腳本裡的字型路徑是 Windows 的。
 
-CJK 標籤用 Noto Sans TC 子集（一般與粗體），字元取自 `src/*.cpp` 裡實際出現
-的字。改過任何 CJK 文字後跑 `python tools/gen_fonts.py`（需要 node 與
-fontTools）。
+SPI 時脈是 80 MHz，超過 ST7789 的規格。畫面如果出現雪花或滾動條紋，改燒 40 MHz 版，見 [docs/limits.zh-TW.md](docs/limits.zh-TW.md)。
 
-## 儲存庫結構
-
-| 路徑 | 內容 |
-|---|---|
-| `src/` | 韌體：`main.cpp`、`net.cpp`（MQTT、OTA、SNTP）、`ui*.cpp`（頁面、天空）、Noto TC 字型子集 |
-| `include/` | `config.h`（broker 與 topic）、`lv_conf.h` |
-| `tools/` | `gen_fonts.py` |
-| `platformio.ini` | `cyd`、`cyd_ota` 環境，以及 A/B 用的建置變體 |
-| `LICENSE` | MIT |
-
-## 限制與待辦
-
-細節：[docs/limits.zh-TW.md](docs/limits.zh-TW.md)。面板以 80 MHz SPI 跑，
-超過 ST7789 的寫入規格：哪天畫面出現雪花或滾動條紋，就退回 40000000
-（`env:cyd_spi40_ota`），這也是做 EMI A/B 測試用的時脈。建置變體 `cyd_ili_ota` 和 `cyd_spi40_ota` 都列在
-[docs/limits.zh-TW.md](docs/limits.zh-TW.md)。
-
-## 授權
-
-MIT License，見 [LICENSE](LICENSE)。
+採用 MIT License，見 [LICENSE](LICENSE)。
