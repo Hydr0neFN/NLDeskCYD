@@ -61,3 +61,5 @@ broker 位址、MQTT 主題、住家座標、夜間時段和電價都是 `includ
 SPI 時脈是 80 MHz，超過 ST7789 的規格。畫面如果出現雪花或滾動條紋，改燒 40 MHz 版，見 [docs/limits.zh-TW.md](docs/limits.zh-TW.md)。
 
 採用 MIT License，見 [LICENSE](LICENSE)。
+
+Noto Sans TC 子集（`src/font_noto_*.c`）採用 SIL Open Font License 1.1，見 [licenses/OFL-NotoSansTC.txt](licenses/OFL-NotoSansTC.txt)。

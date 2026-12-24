@@ -61,3 +61,5 @@ The Chinese labels use subsets of Noto Sans TC built from the characters in `src
 The SPI clock is 80 MHz, above what the ST7789 is specified for. If the panel shows snow or rolling lines, use the 40 MHz build: see [docs/limits.md](docs/limits.md).
 
 MIT License, see [LICENSE](LICENSE).
+
+The Noto Sans TC subsets (`src/font_noto_*.c`) are under the SIL Open Font License 1.1, see [licenses/OFL-NotoSansTC.txt](licenses/OFL-NotoSansTC.txt).
