@@ -75,6 +75,21 @@ struct Forecast {
 // Copies the forecast into `out` if it changed since `seen`. Safe from core 1.
 bool net_forecast(Forecast &out, uint32_t &seen);
 
+// Room-heat advice + 24 h desk-temperature forecast (cyd/nl/roomheat).
+static constexpr int ROOMHEAT_HOURS = 24;
+struct RoomHeat {
+  bool valid = false;
+  uint32_t at = 0;            // epoch s of forecast origin (whole hour)
+  int16_t tgt = 200;          // target temperature x10 (e.g. 200 = 20.0 C)
+  char on[6] = "";            // local "HH:MM" of first hour below target, or ""
+  int16_t h6 = HIST_NONE;     // 6h forecast x10
+  int16_t f[ROOMHEAT_HOURS];  // f[i] = predicted desk temp at at+(i+1)*3600 s, x10
+  uint32_t seen = 0;          // millis() when received (fallback staleness clock)
+};
+
+// Copies the room-heat forecast into `out` if it changed since `seen`. Safe from core 1.
+bool net_roomheat(RoomHeat &out, uint32_t &seen);
+
 enum class CmdTarget : uint8_t { LIGHTBAR, BASIL };
 
 // Queues a command (JSON object text) for HA; see automations cyd_nl_command

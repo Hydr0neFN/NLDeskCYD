@@ -85,7 +85,7 @@ static const Sub SUBS[] = {
     {"light/monitor_light_bar_light_bar/state", Field::LB_STATE},
     {"light/monitor_light_bar_light_bar/brightness", Field::LB_BRIGHTNESS},
     {"light/monitor_light_bar_light_bar/color_temp_kelvin", Field::LB_KELVIN},
-    {"sensor/room_environment_temperature/state", Field::TEMP},
+    {"sensor/desk_temperature_model/state", Field::TEMP},
     {"sensor/room_environment_humidity/state", Field::HUM},
     {"sensor/room_environment_co2/state", Field::CO2},
     {"sensor/room_environment_pressure/state", Field::PRESSURE},
@@ -278,6 +278,76 @@ static void apply_forecast(const char *json) {
   portEXIT_CRITICAL(&s_mux);
 }
 
+static RoomHeat s_roomheat;
+static uint32_t s_roomheat_ver = 0;
+
+bool net_roomheat(RoomHeat &out, uint32_t &seen) {
+  bool changed = false;
+  portENTER_CRITICAL(&s_mux);
+  if (s_roomheat_ver != seen) {
+    out = s_roomheat;
+    seen = s_roomheat_ver;
+    changed = true;
+  }
+  portEXIT_CRITICAL(&s_mux);
+  return changed;
+}
+
+// {"v":1,"at":1790456400,"tgt":200,"on":"18:00","h6":205,"f":[201,202,...]}
+static void apply_roomheat(const char *json) {
+  static RoomHeat tmp;  // net task only
+  const char *p = after_key(json, "\"v\":");
+  if (!p || strtol(p, nullptr, 10) != 1) return;
+
+  p = after_key(json, "\"at\":");
+  tmp.at = p ? (uint32_t)strtoul(p, nullptr, 10) : 0;
+
+  p = after_key(json, "\"tgt\":");
+  tmp.tgt = p ? (int16_t)constrain(strtol(p, nullptr, 10), -32767L, 32767L) : 200;
+
+  tmp.on[0] = '\0';
+  p = after_key(json, "\"on\":");
+  if (p) {
+    while (*p == ' ') p++;
+    if (*p == '"') {
+      p++;
+      size_t i = 0;
+      while (p[i] && p[i] != '"' && i < sizeof(tmp.on) - 1) {
+        tmp.on[i] = p[i];
+        i++;
+      }
+      tmp.on[i] = '\0';
+    }
+  }
+
+  tmp.h6 = HIST_NONE;
+  p = after_key(json, "\"h6\":");
+  if (p) {
+    while (*p == ' ') p++;
+    if (strncmp(p, "null", 4) != 0) {
+      char *end = nullptr;
+      long v = strtol(p, &end, 10);
+      if (end != p) tmp.h6 = (int16_t)constrain(v, -32767L, 32767L);
+    }
+  }
+
+  p = after_key(json, "\"f\":");
+  if (p) {
+    while (*p == ' ') p++;
+  }
+  int n = parse_int_array(p, tmp.f, ROOMHEAT_HOURS);
+  if (!n) return;
+  for (int i = n; i < ROOMHEAT_HOURS; i++) tmp.f[i] = HIST_NONE;
+
+  tmp.valid = true;
+  tmp.seen = millis();
+  portENTER_CRITICAL(&s_mux);
+  s_roomheat = tmp;
+  s_roomheat_ver++;
+  s_model.last_msg_ms = tmp.seen;
+  portEXIT_CRITICAL(&s_mux);
+}
+
 static void on_message(char *topic, uint8_t *payload, unsigned int len) {
   if (csipresence::onMessage(topic, payload, len)) return;  // presence/<node>/cmd csi_* (before BLE)
   if (blepresence::onMessage(topic, payload, len)) return;  // presence/... (IRK config, cmd)
@@ -323,8 +393,23 @@ static void on_message(char *topic, uint8_t *payload, unsigned int len) {
     return;
   }
 
+  static char big[1024];  // net task only; history ~450 B, roomheat ~250 B
+  if (strcmp(suffix, "roomheat") == 0) {
+    if (len == 0) {
+      portENTER_CRITICAL(&s_mux);
+      s_roomheat.valid = false;
+      s_roomheat_ver++;
+      portEXIT_CRITICAL(&s_mux);
+      return;
+    }
+    if (len >= sizeof(big)) return;
+    memcpy(big, payload, len);
+    big[len] = '\0';
+    apply_roomheat(big);
+    return;
+  }
+
   if (strncmp(suffix, HIST, sizeof(HIST) - 1) == 0) {
-    static char big[1024];  // net task only; history payloads are ~450 B
     if (len >= sizeof(big)) return;
     memcpy(big, payload, len);
     big[len] = '\0';
@@ -398,6 +483,7 @@ static bool mqtt_connect() {
   s_mqtt.subscribe(TOPIC_BASE "hist/+", 1);
   s_mqtt.subscribe(TOPIC_BASE "weather", 1);
   s_mqtt.subscribe(TOPIC_BASE "forecast", 1);
+  s_mqtt.subscribe(TOPIC_BASE "roomheat", 1);
   s_mqtt.subscribe(TOPIC_PANEL "bench", 0);
   blepresence::subscribe([](const char *t) { s_mqtt.subscribe(t); });
   csipresence::subscribe([](const char *t) { s_mqtt.subscribe(t); });
